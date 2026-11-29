@@ -84,6 +84,11 @@ jobs:
           uv run python examples/order_fulfillment/run.py --out "${{ runner.temp }}/fulfillment"
           uv run python examples/hire_to_onboard/run.py --out "${{ runner.temp }}/onboard"
       - name: the container runner (Podman/Docker only)
+        # The stack above was started with docker compose, so the runner must
+        # use Docker too. (The runner has Podman as well, but without its API
+        # socket, so "podman compose" could not reach it anyway.)
+        env:
+          AGENTICHARVEST_ENGINE: docker
         run: examples/systems/run.sh order_fulfillment
       - name: logs on failure
         if: failure()
