@@ -28,6 +28,9 @@ uv run python examples/expense_review/run.py            # stages 1-3 (a few seco
 uv run python examples/expense_review/run.py --agent    # + stage 4 (live LLM)
 ```
 
+Skip the `uv sync` line if you already ran the full development sync from the
+main README: it keeps only the extras it names and removes the rest.
+
 `--agent` reads `API_BASE`, `API_KEY`, and `MODEL` from `.env` (copy
 `.env.example`). Any OpenAI-compatible endpoint works.
 

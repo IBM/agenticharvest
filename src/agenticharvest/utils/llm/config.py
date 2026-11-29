@@ -41,6 +41,14 @@ class LLMConfigError(RuntimeError):
     """
 
 
+class LLMRequestError(RuntimeError):
+    """Raised when the configured LLM endpoint cannot be reached or rejects a request.
+
+    The message names the endpoint, the HTTP status when there is one, and the
+    setting most likely at fault. It never contains the API key.
+    """
+
+
 class LLMConfig(BaseModel):
     """Connection settings for an OpenAI-compatible chat endpoint.
 
@@ -84,7 +92,8 @@ class LLMConfig(BaseModel):
             raise LLMConfigError(
                 "Missing LLM configuration: "
                 + ", ".join(missing)
-                + ". Set them in the environment or a .env file."
+                + ". Set them in the environment or a .env file"
+                " (copy .env.example to .env and fill it in)."
             )
         return cls(**resolved)
 

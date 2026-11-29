@@ -17,8 +17,9 @@ utility change, never a core change.
 Public API:
     LLMConfig       api_base + api_key + model, loadable from env / .env
     LLMConfigError  raised when required configuration is missing
+    LLMRequestError raised when the endpoint is unreachable or rejects a request
 """
 
-from agenticharvest.utils.llm.config import LLMConfig, LLMConfigError
+from agenticharvest.utils.llm.config import LLMConfig, LLMConfigError, LLMRequestError
 
-__all__ = ["LLMConfig", "LLMConfigError"]
+__all__ = ["LLMConfig", "LLMConfigError", "LLMRequestError"]

@@ -14,6 +14,10 @@ looks a tool up, lists the specs to advertise, or calls one by name.
 ``ToolResult`` so every caller gets a structured result, then feeds every
 registered tap. The registry holds no global state — callers construct and own
 their registry, so a test's registry can never leak into production wiring.
+
+``call`` is also where the dry-run gate is enforced: a write tool runs only when
+its parameters carry ``confirm=True``. Enforcing it here, the lowest layer every
+caller goes through, means no channel or direct caller can skip it.
 """
 
 from __future__ import annotations
@@ -21,12 +25,35 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from agenticharvest.core.tools.result import ToolResult
-from agenticharvest.core.tools.spec import ToolSpec
+from agenticharvest.core.tools.spec import Effect, ToolSpec
 from agenticharvest.core.tools.tap import Tap
 
 # A handler takes the call's parameters and returns any JSON-serializable value.
 # It may raise; the registry turns a raise into a failed ToolResult.
 Handler = Callable[[dict], object]
+
+# A write call opts in by carrying this parameter set to True. Nothing runs the
+# tool to "preview" it: confirmation is the caller's explicit act.
+CONFIRM_PARAM = "confirm"
+
+
+def unconfirmed_write(spec: ToolSpec, params: dict) -> ToolResult | None:
+    """Return a failed result if ``spec`` is a write tool called without confirmation.
+
+    Args:
+        spec: The spec of the tool being called.
+        params: The parameters of the call.
+
+    Returns:
+        A failed ``ToolResult`` when a write is unconfirmed; ``None`` when the
+        call may proceed to the handler.
+    """
+    if spec.effect == Effect.WRITE and params.get(CONFIRM_PARAM) is not True:
+        return ToolResult.failure(
+            f"Tool '{spec.name}' has a write effect and requires "
+            f"'{CONFIRM_PARAM}: true' to run."
+        )
+    return None
 
 
 class ToolRegistry:
@@ -83,9 +110,10 @@ class ToolRegistry:
     def call(self, name: str, params: dict) -> ToolResult:
         """Execute the named tool and return a normalized result.
 
-        A missing tool, or a handler that raises, both yield ``ok=False`` rather
-        than an exception, so callers always get a structured result. Every call
-        that reaches a handler is reported to each registered tap.
+        A missing tool, an unconfirmed write, or a handler that raises all yield
+        ``ok=False`` rather than an exception, so callers always get a
+        structured result. Every call that reaches a handler is reported to each
+        registered tap; a blocked write never reaches one.
 
         Args:
             name: The tool to call.
@@ -97,6 +125,10 @@ class ToolRegistry:
         handler = self._handlers.get(name)
         if handler is None:
             return ToolResult.failure(f"Unknown tool: '{name}'.")
+
+        blocked = unconfirmed_write(self._specs[name], params)
+        if blocked is not None:
+            return blocked
 
         try:
             output = handler(params)

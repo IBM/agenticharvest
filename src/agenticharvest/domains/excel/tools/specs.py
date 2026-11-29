@@ -27,6 +27,8 @@ on, with no implementation detail.
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from typing import Any
 
 from agenticharvest.core.tools.spec import Effect, ToolSpec
@@ -40,6 +42,29 @@ from agenticharvest.domains.excel.source import ExcelSource
 # source's content hash, so identical bytes (even via different paths) share one
 # parse and any changed file re-parses.
 _IR_CACHE: dict[str, WorkbookIR] = {}
+
+# The packages the 'excel' extra installs. The backends import them lazily, so a
+# core-only install can still list the Excel tools; calling one must then say
+# which extra is missing rather than surface a bare ModuleNotFoundError.
+_EXCEL_EXTRA_MODULES = frozenset({"openpyxl", "oletools"})
+
+
+def _needs_excel_extra(handler: Callable[[dict], Any]) -> Callable[[dict], Any]:
+    """Wrap ``handler`` so a missing 'excel' extra raises an actionable error."""
+
+    @functools.wraps(handler)
+    def wrapped(params: dict) -> Any:
+        try:
+            return handler(params)
+        except ModuleNotFoundError as exc:
+            if (exc.name or "").split(".")[0] not in _EXCEL_EXTRA_MODULES:
+                raise
+            raise RuntimeError(
+                "The Excel tools need the 'excel' extra: install agenticharvest[excel] "
+                "(openpyxl and oletools)."
+            ) from exc
+
+    return wrapped
 
 
 def _load_ir(path: str) -> WorkbookIR:
@@ -221,6 +246,11 @@ _PATH_PROP = {"path": {"type": "string", "description": "Path to the workbook fi
 
 def excel_tools() -> list[tuple[ToolSpec, Any]]:
     """Return the Excel domain's ``(spec, handler)`` pairs."""
+    return [(spec, _needs_excel_extra(handler)) for spec, handler in _excel_tool_pairs()]
+
+
+def _excel_tool_pairs() -> list[tuple[ToolSpec, Any]]:
+    """The Excel tools' specs and their unwrapped handlers."""
     return [
         (
             ToolSpec(

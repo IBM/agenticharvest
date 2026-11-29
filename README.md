@@ -1,6 +1,8 @@
 <div align="center">
 
-# AgenticHarvest 🌾
+<img src="docs/logo.svg" alt="AgenticHarvest logo: a robot agent wipes its brow after planting a sapling" width="200">
+
+# AgenticHarvest
 
 ### Process discovery for the AI agent era
 
@@ -139,12 +141,16 @@ git clone --recurse-submodules https://github.com/IBM/agenticharvest.git
 # or, in an existing clone:
 git submodule update --init
 
-# The Excel and web domains, the REST and MCP channels, and the generic LLM backend
-uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible --extra dev
-
-# Optional: OpenTelemetry export for tracing (the OCEL log needs no extra)
-uv sync --extra tracing
+# The Excel and web domains, the REST and MCP channels, the generic LLM backend,
+# OpenTelemetry export for tracing, and the dev tools
+uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible \
+        --extra tracing --extra dev
 ```
+
+`uv sync` makes the environment match exactly the extras you name, and removes
+any others. So always pass the full list in one command; running
+`uv sync --extra tracing` on its own afterward would uninstall the rest. The
+example READMEs list the smallest set each example needs, for a fresh clone.
 
 To try the web domain against real systems, bring up the bundled stack
 (Directus, Keycloak, and Odoo) with
@@ -163,8 +169,11 @@ uv run agenticharvest sample expense claims.xlsm          # a real macro-enabled
 uv run agenticharvest tools                               # every tool, its domain and effect
 uv run agenticharvest call read_range path=claims.xlsm sheet=Policy
 uv run agenticharvest call write_cell path=claims.xlsm sheet=Decisions cell=B2 value='"approved"'
-#  -> error: "Tool 'write_cell' has a write effect and requires 'confirm: true' to run."
-#     Add --confirm to apply it.
+#  {"ok": false, "output": null,
+#   "error": "Tool 'write_cell' has a write effect and requires 'confirm: true' to run."}
+uv run agenticharvest call write_cell path=claims.xlsm sheet=Decisions cell=B2 value='"approved"' --confirm
+#  {"ok": true, "output": {"sheet": "Decisions", "cell": "B2",
+#                          "old_value": null, "new_value": "approved"}, "error": null}
 ```
 
 ### 2. Serve them to an agent client
@@ -184,56 +193,113 @@ To register AgenticHarvest with an MCP client, add it to the client's server con
 ```
 
 Write tools carry `destructiveHint` and read tools `readOnlyHint`, so a client
-can ask its user before a write.
+can ask its user before a write. The server runs in the `--directory` you give,
+so a relative `path` in a tool call is resolved from there; pass absolute paths
+to be safe.
 
 ### 3. Drive the tools with your own agent
 
 Point AgenticHarvest at any OpenAI-compatible endpoint: OpenAI itself, a
 [LiteLLM](https://github.com/BerriAI/litellm) proxy, vLLM, or an
-Azure-compatible gateway. Copy `.env.example` to `.env` and fill it in.
+Azure-compatible gateway. Copy `.env.example` to `.env` and fill it in. Save
+this as `ask.py` next to the `claims.xlsm` from step 1, and run
+`uv run python ask.py`:
 
 ```python
+import asyncio
+
 from agenticharvest.core.tools import default_registry
 from agenticharvest.orchestration.agents.adapters import registry_tools
 from agenticharvest.orchestration.agents.base import AgentConfig
 from agenticharvest.orchestration.agents.factory import AgentFactory, Backend
 from agenticharvest.utils.llm import LLMConfig
 
-cfg = LLMConfig.from_env()                                  # endpoint from .env
-agent = AgentFactory.create(
-    Backend.OPENAI_COMPATIBLE,
-    AgentConfig(model=cfg.model, system_prompt="Inspect the workbook with the tools."),
-    tools=registry_tools(default_registry()),               # in-process, through dispatch
-    llm_config=cfg,
-)
-result = await agent.run("In claims.xlsm, which claims exceed the policy limit?")
+
+async def main() -> None:
+    cfg = LLMConfig.from_env()                                  # endpoint from .env
+    agent = AgentFactory.create(
+        Backend.OPENAI_COMPATIBLE,
+        AgentConfig(model=cfg.model, system_prompt="Inspect the workbook with the tools."),
+        tools=registry_tools(default_registry()),               # in-process, through dispatch
+        llm_config=cfg,
+    )
+    try:
+        result = await agent.run("In claims.xlsm, which claims exceed the policy limit?")
+        print(result.content)
+    finally:
+        await agent.close()
+
+
+asyncio.run(main())
 ```
 
-To talk to a running gateway instead, use
-`rest_tools(httpx.Client(base_url="http://127.0.0.1:8000"))`.
+A missing setting raises `LLMConfigError`, and an endpoint that is unreachable
+or rejects the key raises `LLMRequestError`; both say which setting to check.
+To use the tools of a running gateway instead of in-process ones, pass
+`tools=rest_tools(httpx.Client(base_url="http://127.0.0.1:8000"))`, with
+`rest_tools` imported from `agenticharvest.orchestration.agents.adapters`.
 
 ### 4. Observe, mine, and compile a process
+
+This script does the work by hand on three sample batches, mines the process,
+compiles it into an agent plan, and checks the traces against the model. Save
+it as `harvest.py` and run `uv run python harvest.py` (it writes three small
+`.xlsm` files to the current folder):
 
 ```python
 from agenticharvest.core.events import OcelLog, OcelTap
 from agenticharvest.core.tools import ToolRegistry
 from agenticharvest.domains.excel.ocel import ExcelOCEL
-from agenticharvest.mining import best_miner, collapse_repeats, check_trace
+from agenticharvest.domains.excel.samples import EXPENSE_BATCHES, build_expense_workbook
+from agenticharvest.domains.excel.tools import excel_tools
+from agenticharvest.gateway.dispatch import ToolRequest, dispatch
+from agenticharvest.mining import VariantMiner, best_miner, check_trace, collapse_repeats, traces
 from agenticharvest.orchestration.agents.adapters import registry_tools
 from agenticharvest.orchestration.compile import compile_plan, restrict_tools
 
+# OBSERVE: every call through this registry becomes one OCEL event in `log`.
 log = OcelLog()
 registry = ToolRegistry(taps=[OcelTap(mapper=ExcelOCEL(qualify_sheets=True), log=log)])
-# ... register tools and run the workflow by hand a few times ...
+for spec, handler in excel_tools():
+    registry.register(spec, handler)
 
-model = best_miner().mine(collapse_repeats(log))        # bupaR if R is present, else Python
-plan = compile_plan(model, registry.list_specs())       # dominant path; writes flagged
-agent_prompt = plan.system_prompt("Review the claim batch.")
-agent_tools = restrict_tools(registry_tools(registry), plan)   # least privilege
-# ... run the agent, then: check_trace(model, agent_trace).conforms
+
+def call(tool: str, **params: object) -> object:
+    return dispatch(registry, ToolRequest(tool=tool, params=params)).output
+
+
+# Do the work by hand a few times. Each workbook is one case of the process.
+for batch, claims in EXPENSE_BATCHES.items():
+    book = str(build_expense_workbook(f"claims-{batch}.xlsm", claims))
+    call("read_range", path=book, sheet="Claims")
+    call("read_range", path=book, sheet="Policy")
+    call("get_data_flow", path=book, macro="ApproveClaims")
+    call("write_cell", path=book, sheet="Decisions", cell="B2", value="approved",
+         confirm=True)  # a write runs only when confirmed
+
+# MINE: bupaR when R is installed, the pure-Python miner otherwise.
+model = (best_miner() or VariantMiner()).mine(collapse_repeats(log))
+print(f"{model.n_cases} cases, variant: {' -> '.join(model.variants[0].sequence)}")
+
+# COMPILE: the dominant path becomes an agent prompt and a least-privilege toolset.
+plan = compile_plan(model, registry.list_specs(), name="expense review")
+print(plan.system_prompt("Review the claim batch."))
+agent_tools = restrict_tools(registry_tools(registry), plan)
+print("tools for the agent:", [tool.name for tool in agent_tools])
+
+# CHECK: replay any recorded trace (an agent's, logged the same way) against the model.
+for case_id, trace in traces(collapse_repeats(log)).items():
+    print(case_id, "conforms:", check_trace(model, trace).conforms)
 ```
 
-[`examples/`](examples/) walks through this end to end.
+It prints `3 cases, variant: read_range:Claims -> read_range:Policy ->
+get_data_flow -> write_cell:Decisions`, the agent prompt, the three tools the
+agent gets, and `conforms: True` for each case. The case is the workbook: one
+workbook worked three times would be one case. To check an agent, give it
+`agent_tools` on a registry with its own `OcelLog`, then pass that log's traces
+to `check_trace`.
+[`examples/expense_review`](examples/expense_review/) does exactly that, with a
+live LLM.
 
 ### Optional: the mining engine (R + bupaR)
 
@@ -289,7 +355,9 @@ If its license terms work for you, you can install it yourself and plug it in
 through the same `Miner` protocol that every engine uses:
 
 ```bash
-uv pip install pm4py pandas      # your choice; review the AGPL-3.0 terms first
+# Your choice; review the AGPL-3.0 terms first. --with adds pm4py for this run
+# only, so a later `uv sync` neither removes it nor records it in the project.
+uv run --with pm4py --with pandas python my_script.py
 ```
 
 ```python
@@ -393,7 +461,7 @@ without R.
 | `describe_table` | Columns, primary and foreign keys, and the triggers that write the table | read |
 | `list_triggers` | Every trigger: its table, its event, and the tables it writes | read |
 | `query` | One `SELECT`, on a connection SQLite itself holds read-only | read |
-| `execute` | One `INSERT`/`UPDATE`/`DELETE`, in a transaction with foreign keys on; never DDL | **write** |
+| `execute` | One `INSERT`/`UPDATE`/`DELETE`/`REPLACE`, in a transaction with foreign keys on; never DDL | **write** |
 
 ### Web apps: five tools over any described API
 
@@ -440,9 +508,9 @@ The client guards what an agent can do with a live system:
   bulk history can lift the cap per request.
 
 > **Every write goes through the dry-run gate.** A tool marked `Effect.WRITE` is
-> blocked at the gateway until the call carries `confirm=true`, on every channel:
-> REST, MCP, the CLI, and in-process. A caller cannot change an artifact by
-> accident.
+> blocked until the call carries `confirm=true`, on every channel (REST, MCP,
+> the CLI, and in-process adapters) and when your own code calls
+> `ToolRegistry.call` directly. A caller cannot change an artifact by accident.
 
 ---
 
@@ -493,11 +561,11 @@ example's first stages run, and are tested, without an LLM.
 **Only `domains/` knows what an artifact is.** Everything above and below it is
 generic, so adding a domain changes nothing else.
 
-- **[How it works: one hire, end to end](docs/how-it-works.md)** follows one
-  real call through every layer: the tool request, the HTTP traffic, the event,
-  the process model, the plan, the agent loop, and the checks.
-- **[Architecture](docs/architecture.md)** describes each layer, the request
-  lifecycle, and the three plugin seams.
+**[How it works: one hire, end to end](docs/how-it-works.md)** follows one real
+call through every layer: the tool request, the HTTP traffic, the event, the
+process model, the plan, the agent loop, and the checks. The table below lists
+each layer, and [Extending AgenticHarvest](#extending-agenticharvest) covers
+the three plugin seams.
 
 ### What ships today
 

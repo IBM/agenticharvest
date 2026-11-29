@@ -12,16 +12,19 @@ artifact by accident. A read tool passes straight through.
 It guards every write tool: ``write_cell`` and ``run_macro`` (Excel),
 ``execute`` (SQLite), and ``send_operation`` (web). A new write tool inherits
 the guard by declaring ``Effect.WRITE``; it does not have to add it.
+
+The rule itself lives in :func:`agenticharvest.core.tools.registry.unconfirmed_write`
+and is also enforced by ``ToolRegistry.call``, so code that calls the registry
+directly, without the gateway, is guarded too.
 """
 
 from __future__ import annotations
 
+from agenticharvest.core.tools.registry import CONFIRM_PARAM, unconfirmed_write
 from agenticharvest.core.tools.result import ToolResult
-from agenticharvest.core.tools.spec import Effect, ToolSpec
+from agenticharvest.core.tools.spec import ToolSpec
 
-# A write request opts in by carrying this parameter set to True. The gate never
-# runs the tool to "preview" it — confirmation is the caller's explicit act.
-CONFIRM_PARAM = "confirm"
+__all__ = ["CONFIRM_PARAM", "gate"]
 
 
 def gate(spec: ToolSpec, params: dict) -> ToolResult | None:
@@ -35,9 +38,4 @@ def gate(spec: ToolSpec, params: dict) -> ToolResult | None:
         A failed ``ToolResult`` when a write is unconfirmed; ``None`` when the
         call may proceed to the handler.
     """
-    if spec.effect == Effect.WRITE and params.get(CONFIRM_PARAM) is not True:
-        return ToolResult.failure(
-            f"Tool '{spec.name}' has a write effect and requires "
-            f"'{CONFIRM_PARAM}: true' to run."
-        )
-    return None
+    return unconfirmed_write(spec, params)

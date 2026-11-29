@@ -11,6 +11,10 @@ Each example runs from the repo root. None of them needs Excel, and only the
 | [`ticket_triage/`](ticket_triage/) | SQLite | **The same loop on a different artifact.** Support tickets are routed by skill, load, and priority in a database with triggers. Only the domain import differs from `expense_review`. |
 | [`excel/`](excel/) | Excel | The building blocks: synthesize a macro-enabled `.xlsm`, print its IR, and serve the tools over REST. |
 
+The `uv sync` lines below are for a fresh clone. If you already ran the full
+development `uv sync` from the main README, skip them: `uv sync` keeps only the
+extras it names and removes the rest.
+
 ```bash
 uv sync --extra excel --extra openai_compatible
 
@@ -47,7 +51,7 @@ and how to change the example.
 
 ```bash
 uv sync --extra web --extra openai_compatible
-podman compose -f examples/systems/compose.yaml up -d
+podman compose -f examples/systems/compose.yaml up -d   # or: docker compose -f …
 uv run python examples/systems/setup.py
 
 uv run python examples/order_fulfillment/run.py --agent

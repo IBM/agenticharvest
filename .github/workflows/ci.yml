@@ -25,7 +25,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - run: uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible --extra dev
+      - run: uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible --extra tracing --extra dev
       - name: ruff
         run: uv run ruff check .
       - name: mypy
@@ -48,7 +48,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
-      - run: uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible --extra dev
+      - run: uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible --extra tracing --extra dev
       - name: pytest (live-system tests skip without the stack)
         run: uv run pytest -q
       - name: examples (stages 1-3, no LLM)

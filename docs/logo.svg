@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">AgenticHarvest</title>
+  <desc id="desc">Two leaf blades rise from one root, and between them sits a single node: an agent grown from the work.</desc>
+  <defs>
+    <linearGradient id="blade-left" x1="0.7" y1="1" x2="0.2" y2="0">
+      <stop offset="0" stop-color="#0043ce"/>
+      <stop offset="1" stop-color="#4589ff"/>
+    </linearGradient>
+    <linearGradient id="blade-right" x1="0.3" y1="1" x2="0.8" y2="0">
+      <stop offset="0" stop-color="#007d79"/>
+      <stop offset="1" stop-color="#42be65"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4589ff"/>
+      <stop offset="1" stop-color="#08bdba"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(0 40)">
+    <!-- Left blade: a lens of two circular arcs, root to tip -->
+    <path d="M256 424 A 188 188 0 0 1 134 178 A 188 188 0 0 1 256 424 Z" fill="url(#blade-left)"/>
+    <!-- Right blade: taller, overlapping the left at the root -->
+    <path d="M256 424 A 210 210 0 0 0 386 136 A 210 210 0 0 0 256 424 Z" fill="url(#blade-right)" opacity="0.9"/>
+  </g>
+
+  <!-- The agent: one node, grown above the blades, held in code braces -->
+  <g transform="translate(0 4)">
+    <g fill="none" stroke="url(#node)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M224 106 C210 106 206 113 206 126 L206 136 C206 144 201 148 193 148 C201 148 206 152 206 160 L206 170 C206 183 210 190 224 190"/>
+      <path d="M292 106 C306 106 310 113 310 126 L310 136 C310 144 315 148 323 148 C315 148 310 152 310 160 L310 170 C310 183 306 190 292 190"/>
+    </g>
+    <!-- The agent's face: a rounded rectangle with two eyes -->
+    <rect x="228" y="122" width="60" height="52" rx="16" fill="url(#node)"/>
+    <circle cx="246" cy="148" r="6" fill="#ffffff"/>
+    <circle cx="270" cy="148" r="6" fill="#ffffff"/>
+  </g>
+</svg>

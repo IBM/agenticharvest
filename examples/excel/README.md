@@ -16,6 +16,9 @@ uv sync --extra excel --extra rest
 uv run python examples/excel/build_orders_workbook.py orders.xlsm
 ```
 
+If you already ran the full development `uv sync` from the main README, skip
+the `uv sync` line: it keeps only the extras it names and removes the rest.
+
 The script builds the small **orders** workbook without Excel or LibreOffice,
 runs `build_ir` on it, and prints what it found. This is the actual output:
 
@@ -100,7 +103,8 @@ curl -X POST localhost:8000/tools/list_sheets/call \
 {"ok": true, "output": [
   {"name": "Orders",  "codename": "shOrders",  "role": "input",  "headers": ["OrderID", "Qty", "Price"]},
   {"name": "Summary", "codename": "shSummary", "role": "output", "headers": ["Metric", "Value"]},
-  {"name": "Config",  "codename": "shConfig",  "role": "input",  "headers": ["TaxRate"]}]}
+  {"name": "Config",  "codename": "shConfig",  "role": "input",  "headers": ["TaxRate"]}],
+ "error": null}
 ```
 
 The server offers every installed domain's tools: 8 Excel, 5 SQLite, and 5 web
@@ -109,7 +113,8 @@ tools (calling a web tool needs the `web` extra). A write without `"confirm": tr
 ```bash
 curl -X POST localhost:8000/tools/write_cell/call -H 'content-type: application/json' \
      -d '{"path": "orders.xlsm", "sheet": "Summary", "cell": "B1", "value": 1}'
-# {"ok": false, "error": "Tool 'write_cell' has a write effect and requires 'confirm: true' to run."}
+# {"ok": false, "output": null,
+#  "error": "Tool 'write_cell' has a write effect and requires 'confirm: true' to run."}
 ```
 
 The `path` is read on the server, so pass one the server process can open.

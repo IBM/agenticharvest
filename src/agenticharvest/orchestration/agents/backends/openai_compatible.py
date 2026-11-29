@@ -37,11 +37,46 @@ from agenticharvest.orchestration.agents.base import (
     Tool,
     ToolCall,
 )
-from agenticharvest.utils.llm import LLMConfig
+from agenticharvest.utils.llm import LLMConfig, LLMRequestError
 
 # Path appended to the configured base URL. The base already carries any version
 # segment (e.g. ``/v1``); this is the standard Chat Completions route.
 _CHAT_COMPLETIONS_PATH = "/chat/completions"
+
+# How much of an error response body to quote back. Enough for the provider's
+# one-line reason ("Invalid API key", "model not found"), not a whole page.
+_ERROR_BODY_CHARS = 300
+
+
+def _status_hint(status: int) -> str:
+    """Name the setting most likely at fault for an HTTP error status."""
+    if status in (401, 403):
+        return "check API_KEY; it must be valid for API_BASE"
+    if status == 404:
+        return "check API_BASE (it usually ends in /v1) and MODEL"
+    if status in (400, 422):
+        return "check MODEL, and that the endpoint supports tool calling"
+    if status == 429:
+        return "the endpoint is rate-limiting; wait and retry"
+    return "the endpoint failed; check its status and retry"
+
+
+def _request_error(base: str, response: httpx.Response, body: str) -> LLMRequestError:
+    """Build an ``LLMRequestError`` for an HTTP error response."""
+    reason = " ".join(body.split())[:_ERROR_BODY_CHARS]
+    detail = f": {reason}" if reason else ""
+    return LLMRequestError(
+        f"The LLM endpoint at {base} answered {response.status_code} "
+        f"{response.reason_phrase}{detail} ({_status_hint(response.status_code)})."
+    )
+
+
+def _unreachable(base: str, exc: httpx.HTTPError) -> LLMRequestError:
+    """Build an ``LLMRequestError`` for a request that never got an answer."""
+    return LLMRequestError(
+        f"Could not reach the LLM endpoint at {base}: {type(exc).__name__}"
+        f"{': ' + str(exc) if str(exc) else ''} (check API_BASE and your network)."
+    )
 
 
 def _openai_stop_reason(raw: str | None) -> StopReason:
@@ -245,14 +280,20 @@ class OpenAICompatibleAgent(AbstractAgent):
         """
         messages = self._initial_messages(context, prompt)
         body = self._request_body(messages, stream=True)
-        async with self._client.stream(
-            "POST", _CHAT_COMPLETIONS_PATH, json=body
-        ) as response:
-            response.raise_for_status()
-            async for line in response.aiter_lines():
-                chunk = _sse_content(line)
-                if chunk:
-                    yield chunk
+        base = self._llm.api_base
+        try:
+            async with self._client.stream(
+                "POST", _CHAT_COMPLETIONS_PATH, json=body
+            ) as response:
+                if response.is_error:
+                    text = (await response.aread()).decode("utf-8", "replace")
+                    raise _request_error(base, response, text)
+                async for line in response.aiter_lines():
+                    chunk = _sse_content(line)
+                    if chunk:
+                        yield chunk
+        except httpx.HTTPError as exc:
+            raise _unreachable(base, exc) from exc
 
     async def reflect(self, previous: AgentResult) -> AgentResult:
         """Critique and improve a previous result by re-running with it as context."""
@@ -295,14 +336,33 @@ class OpenAICompatibleAgent(AbstractAgent):
         return body
 
     async def _post(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
-        """POST one Chat Completions request and return the parsed JSON."""
-        response = await self._client.post(
-            _CHAT_COMPLETIONS_PATH, json=self._request_body(messages)
-        )
-        response.raise_for_status()
-        data = response.json()
+        """POST one Chat Completions request and return the parsed JSON.
+
+        Raises:
+            LLMRequestError: The endpoint could not be reached, answered with an
+                HTTP error, or did not return a JSON object.
+        """
+        base = self._llm.api_base
+        try:
+            response = await self._client.post(
+                _CHAT_COMPLETIONS_PATH, json=self._request_body(messages)
+            )
+        except httpx.HTTPError as exc:
+            raise _unreachable(base, exc) from exc
+        if response.is_error:
+            raise _request_error(base, response, response.text)
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise LLMRequestError(
+                f"The LLM endpoint at {base} did not return JSON (check API_BASE: it "
+                "should be the OpenAI-compatible base URL, usually ending in /v1)."
+            ) from exc
         if not isinstance(data, dict):
-            raise TypeError(f"expected a JSON object from the endpoint, got {type(data).__name__}")
+            raise LLMRequestError(
+                f"The LLM endpoint at {base} returned a JSON {type(data).__name__}, "
+                "not a Chat Completions object (check API_BASE)."
+            )
         return data
 
     def _invoke_tool(self, name: str, arguments: dict) -> str:

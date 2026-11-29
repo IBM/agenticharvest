@@ -1,3 +1,6 @@
 # MAINTAINERS
 
-Rangeet Pan - Rangeet.Pan@ibm.com
+- Rangeet Pan
+- Harshit Kumar
+- Andrew De Angelis
+- Maja Vukovic

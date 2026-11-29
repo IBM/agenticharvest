@@ -102,7 +102,7 @@ def main(argv: list[str]) -> int:
     from agenticharvest.orchestration.agents.adapters import registry_tools
     from agenticharvest.orchestration.agents.base import AgentConfig
     from agenticharvest.orchestration.agents.factory import AgentFactory, Backend
-    from agenticharvest.utils.llm import LLMConfig, LLMConfigError
+    from agenticharvest.utils.llm import LLMConfig, LLMConfigError, LLMRequestError
 
     try:
         llm = LLMConfig.from_env()
@@ -113,12 +113,16 @@ def main(argv: list[str]) -> int:
     db = build_support_db(out / "support-thursday.db", NEW_QUEUE)
     agent_log = OcelLog()
     registry = observed_registry(agent_log, clock=steady_clock())
-    agent = AgentFactory.create(
-        Backend.OPENAI_COMPATIBLE,
-        AgentConfig(model=llm.model, system_prompt=prompt, max_tokens=2048, max_retries=20),
-        tools=restrict_tools(registry_tools(registry), plan),
-        llm_config=llm,
-    )
+    try:
+        agent = AgentFactory.create(
+            Backend.OPENAI_COMPATIBLE,
+            AgentConfig(model=llm.model, system_prompt=prompt, max_tokens=2048, max_retries=20),
+            tools=restrict_tools(registry_tools(registry), plan),
+            llm_config=llm,
+        )
+    except ImportError as exc:
+        print(f"  {exc}\n  (uv sync --extra openai_compatible); stopping at stage 4.")
+        return 1
 
     async def go() -> str:
         try:
@@ -127,7 +131,11 @@ def main(argv: list[str]) -> int:
             await agent.close()
         return result.content
 
-    print(asyncio.run(go()))
+    try:
+        print(asyncio.run(go()))
+    except LLMRequestError as exc:
+        print(f"  {exc}\n  Stopping at stage 4; stages 1-3 above are unaffected.")
+        return 1
 
     expected = route(
         [(t, product, priority) for t, product, priority, _s in NEW_QUEUE],

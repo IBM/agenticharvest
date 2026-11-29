@@ -96,8 +96,13 @@ It uses [`uv`](https://github.com/astral-sh/uv) and a `src/` layout.
 
 ```bash
 git clone --recurse-submodules https://github.com/IBM/agenticharvest.git && cd agenticharvest
-uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible --extra dev
+uv sync --extra excel --extra web --extra rest --extra mcp --extra openai_compatible \
+        --extra tracing --extra dev
 ```
+
+The checks below need this full sync: `mypy` type-checks every optional
+backend, and some tests skip without their extra. `uv sync` keeps only the
+extras you name, so pass the whole list each time.
 
 ### The submodules
 
@@ -221,6 +226,7 @@ themselves.
 ## Reporting issues
 
 Please include the AgenticHarvest version
-(`python -c "import agenticharvest; print(agenticharvest.__version__)"`), your
+(`uv run python -c "import agenticharvest; print(agenticharvest.__version__)"`
+from your checkout, or `python -c …` in the environment you installed it in), your
 Python version and OS, the extras you installed, and a minimal reproduction.
 For security issues, see [SECURITY.md](SECURITY.md) instead.

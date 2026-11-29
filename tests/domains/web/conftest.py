@@ -28,6 +28,12 @@ ROOT = Path(__file__).resolve().parents[3]
 #: The official Keycloak Admin REST API description examples/systems/setup.py saves.
 KEYCLOAK_SPEC = ROOT / "examples" / "systems" / "specs" / "keycloak-26.4.7.json"
 
+#: Appended to every live skip, so the reason says how to run these tests.
+START_STACK = (
+    "to run live tests, start the stack (docker|podman compose -f "
+    "examples/systems/compose.yaml up -d) and run examples/systems/setup.py"
+)
+
 
 def live_client(app: str) -> Iterator[WebClient]:
     """Yield a client for ``app`` once the live server answers, or skip.
@@ -39,14 +45,14 @@ def live_client(app: str) -> Iterator[WebClient]:
     try:
         config = WebAppConfig.from_env(app, env_file=ROOT / ".env")
     except WebConfigError as exc:
-        pytest.skip(f"live app '{app}' not configured: {exc}")
+        pytest.skip(f"live app '{app}' not configured: {exc} ({START_STACK})")
     client = WebClient(config)
     try:
         client.ir()
         client.request("get", "/")
     except (WebRequestError, OSError) as exc:
         client.close()
-        pytest.skip(f"live app '{app}' not reachable: {exc}")
+        pytest.skip(f"live app '{app}' not reachable: {exc} ({START_STACK})")
     try:
         yield client
     finally:

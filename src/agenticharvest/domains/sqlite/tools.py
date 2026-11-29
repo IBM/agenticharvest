@@ -300,8 +300,8 @@ def sqlite_tools() -> list[tuple[ToolSpec, Any]]:
         (
             ToolSpec(
                 name="execute",
-                description="Run one INSERT, UPDATE, or DELETE statement against the "
-                "database.",
+                description="Run one INSERT, UPDATE, DELETE, or REPLACE statement "
+                "against the database.",
                 effect=Effect.WRITE,
                 input_schema={
                     "type": "object",

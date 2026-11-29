@@ -122,6 +122,7 @@ def test_producers_and_consumers() -> None:
     assert ir.consumers("id") == ["get_orders_by_id"]
 
 
+@pytest.mark.live  # reads the description setup.py saves from the live Keycloak
 def test_keycloak_published_spec(keycloak_spec: dict) -> None:
     ir = from_openapi("keycloak", keycloak_spec, prefix="/admin/realms/{realm}/")
     users = ir.resource("users")

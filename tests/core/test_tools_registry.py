@@ -88,6 +88,34 @@ def test_tap_records_failures_too() -> None:
     assert tap.last().result.ok is False
 
 
+def test_direct_call_blocks_an_unconfirmed_write() -> None:
+    # Calling the registry directly, without the gateway, must not skip the gate.
+    tap = InMemoryTap()
+    registry = ToolRegistry(taps=[tap])
+    ran: list[dict] = []
+    registry.register(_spec("save", effect="write"), lambda p: ran.append(p))
+
+    blocked = registry.call("save", {"value": 1})
+    not_true = registry.call("save", {"value": 1, "confirm": "yes"})
+
+    assert blocked.ok is False
+    assert not_true.ok is False
+    assert "requires 'confirm: true'" in (blocked.error or "")
+    assert ran == []
+    assert tap.records == []  # a blocked write never reaches a handler or a tap
+
+
+def test_direct_call_runs_a_confirmed_write() -> None:
+    registry = ToolRegistry()
+    ran: list[dict] = []
+    registry.register(_spec("save", effect="write"), lambda p: ran.append(p))
+
+    result = registry.call("save", {"value": 1, "confirm": True})
+
+    assert result.ok is True
+    assert ran == [{"value": 1, "confirm": True}]
+
+
 def test_add_tap_after_construction() -> None:
     registry = ToolRegistry()
     registry.register(_spec("echo"), lambda p: 1)

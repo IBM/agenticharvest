@@ -1,0 +1,6 @@
+# Shell scripts and Dockerfiles run inside Linux containers, so they must keep
+# LF line endings even when cloned on Windows (core.autocrlf=true would
+# otherwise convert them to CRLF and break /bin/sh).
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+*.R         text eol=lf

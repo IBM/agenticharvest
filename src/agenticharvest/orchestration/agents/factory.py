@@ -89,9 +89,29 @@ class AgentFactory:
 
         Raises:
             ImportError: If the backend's package dependencies are not installed.
+                The message names the extra to install.
             ValueError: If ``backend`` is not a recognized ``Backend`` value, or a
                 backend is missing configuration it requires.
         """
+        try:
+            return AgentFactory._create(backend, config, tools, callbacks, llm_config)
+        except ImportError as exc:
+            # Each Backend value is also the name of the extra that installs it.
+            extra = backend.value if isinstance(backend, Backend) else str(backend)
+            raise ImportError(
+                f"The '{extra}' agent backend needs the '{extra}' extra: install "
+                f"agenticharvest[{extra}] (missing module: {exc.name or exc})."
+            ) from exc
+
+    @staticmethod
+    def _create(
+        backend: Backend,
+        config: AgentConfig,
+        tools: list[Tool],
+        callbacks: list | None,
+        llm_config: "LLMConfig | None",
+    ) -> AbstractAgent:
+        """Construct the backend; ``create`` adds the missing-extra message."""
         if backend == Backend.CLAUDE:
             from agenticharvest.orchestration.agents.backends.claude import ClaudeAgent
             return ClaudeAgent(config, tools)

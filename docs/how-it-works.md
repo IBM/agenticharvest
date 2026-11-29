@@ -8,8 +8,9 @@ it was captured from one run of
 against live Odoo, Keycloak, and Directus servers. Ids and tags differ in every
 run.
 
-If you want the layers in the abstract, read
-[architecture.md](architecture.md). This page is the concrete version.
+If you want the layers in the abstract, read the
+[Architecture section of the README](../README.md#architecture). This page is
+the concrete version.
 
 **Contents**
 
@@ -482,7 +483,7 @@ Stage 5 hands a new hire, Katherine, to the agent. The loop, in
 
 ```
 messages = [ system: the compiled plan,
-             user:   "Onboard Katherine Johnson (work email …). Their applicant id is 124. …" ]
+             user:   "Onboard Katherine Johnson (work email …). Their applicant id is <id>. …" ]
 
 repeat (at most max_retries + 1 times):
     POST /chat/completions   { model, messages, tools: [call_operation, send_operation] }

@@ -78,12 +78,12 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         uvicorn.run(create_app(), host=args.host, port=args.port)
         return 0
 
-    import anyio
-
     try:
+        import anyio
+
         from agenticharvest.gateway.channels.mcp import serve_stdio
-    except ImportError as exc:
-        raise SystemExit(f"error: {exc}") from None
+    except ImportError:
+        raise SystemExit("error: the MCP channel needs the 'mcp' extra") from None
     anyio.run(serve_stdio)
     return 0
 
@@ -94,14 +94,17 @@ def _cmd_sample(args: argparse.Namespace) -> int:
 
         path = build_support_db(args.path)
     else:
+        # openpyxl is imported lazily, when the workbook is built, so the build
+        # itself is inside the guard too.
         try:
             from agenticharvest.domains.excel import samples
+
+            build = samples.build_orders_workbook if args.kind == "excel" else (
+                samples.build_expense_workbook
+            )
+            path = build(args.path)
         except ImportError:
             raise SystemExit("error: Excel samples need the 'excel' extra") from None
-        build = samples.build_orders_workbook if args.kind == "excel" else (
-            samples.build_expense_workbook
-        )
-        path = build(args.path)
     print(path)
     return 0
 

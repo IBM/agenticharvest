@@ -115,7 +115,7 @@ def test_write_cell_relates_the_written_sheet(
     registry, tap = _registry_with_ocel()
     registry.call(
         "write_cell",
-        {"path": str(book), "sheet": "Summary", "cell": "B1", "value": 1},
+        {"path": str(book), "sheet": "Summary", "cell": "B1", "value": 1, "confirm": True},
     )
 
     event = tap.log.events[-1]

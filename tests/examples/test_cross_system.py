@@ -66,7 +66,11 @@ def _require_apps(*apps: str) -> None:
             client.ir()
             client.request("get", "/")  # the server itself, not just its description
         except (WebConfigError, WebRequestError, OSError) as exc:
-            pytest.skip(f"live app '{app}' unavailable: {exc}")
+            pytest.skip(
+                f"live app '{app}' unavailable: {exc} (start the stack: docker|podman "
+                "compose -f examples/systems/compose.yaml up -d, then "
+                "examples/systems/setup.py)"
+            )
         register_client(client)
 
 
@@ -77,8 +81,8 @@ def _require_apps(*apps: str) -> None:
 
 @pytest.fixture(scope="module")
 def fulfillment() -> Iterator[tuple[ModuleType, OcelLog, str, Path]]:
+    module = _load("order_fulfillment")  # first: a missing submodule is the clearer skip
     _require_apps("directus")
-    module = _load("order_fulfillment")
     erp = sys.modules["erp"]
     tag = uuid.uuid4().hex[:8]
     workdir = Path(__import__("tempfile").mkdtemp())
@@ -155,8 +159,8 @@ def test_fulfillment_redesign_drops_the_lookup(fulfillment: tuple) -> None:
 
 @pytest.fixture(scope="module")
 def onboarding() -> Iterator[tuple[ModuleType, OcelLog, dict, str, datetime]]:
+    module = _load("hire_to_onboard")  # first: a missing submodule is the clearer skip
     _require_apps("odoo", "keycloak", "directus")
-    module = _load("hire_to_onboard")
     tag = uuid.uuid4().hex[:6]
     since = datetime.now(timezone.utc) - timedelta(seconds=5)
     log = OcelLog()

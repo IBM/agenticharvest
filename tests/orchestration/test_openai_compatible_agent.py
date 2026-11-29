@@ -37,7 +37,7 @@ from agenticharvest.orchestration.agents.base import (
     StopReason,
     Tool,
 )
-from agenticharvest.utils.llm import LLMConfig
+from agenticharvest.utils.llm import LLMConfig, LLMRequestError
 
 # ----------------------------------------------------------------------
 # Pure helpers
@@ -196,3 +196,49 @@ def test_run_executes_tool_then_returns_final_text() -> None:
         await agent.close()
 
     asyncio.run(go())
+
+
+def _run_against(handler: Any) -> LLMRequestError:
+    """Run the agent against a transport serving ``handler``; return the error."""
+
+    async def go() -> LLMRequestError:
+        agent = await _agent_with_transport(httpx.MockTransport(handler))
+        try:
+            with pytest.raises(LLMRequestError) as info:
+                await agent.run("hi")
+        finally:
+            await agent.close()
+        return info.value
+
+    return asyncio.run(go())
+
+
+def test_rejected_key_is_one_actionable_error() -> None:
+    error = _run_against(
+        lambda request: httpx.Response(401, json={"error": {"message": "Invalid API key"}})
+    )
+    message = str(error)
+    assert "401 Unauthorized" in message
+    assert "Invalid API key" in message
+    assert "check API_KEY" in message
+    assert "http://test/v1" in message
+    assert "Bearer" not in message  # the credential is never echoed back
+
+
+def test_wrong_path_points_at_api_base() -> None:
+    error = _run_against(lambda request: httpx.Response(404, text="Not Found"))
+    assert "check API_BASE" in str(error)
+
+
+def test_unreachable_endpoint_is_one_actionable_error() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    error = _run_against(refuse)
+    assert "Could not reach the LLM endpoint at http://test/v1" in str(error)
+    assert "check API_BASE" in str(error)
+
+
+def test_non_json_answer_is_one_actionable_error() -> None:
+    error = _run_against(lambda request: httpx.Response(200, text="<html>login</html>"))
+    assert "did not return JSON" in str(error)

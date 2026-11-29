@@ -16,8 +16,10 @@ uv run python examples/ticket_triage/run.py            # stages 1-3, no extras n
 uv run python examples/ticket_triage/run.py --agent    # + stage 4 (live LLM)
 ```
 
-`--agent` needs `uv sync --extra openai_compatible` and reads `API_BASE`,
-`API_KEY`, and `MODEL` from `.env` (copy `.env.example`).
+`--agent` needs the `openai_compatible` extra (`uv sync --extra openai_compatible`
+on a fresh clone; the full development sync from the main README already
+includes it) and reads `API_BASE`, `API_KEY`, and `MODEL` from `.env` (copy
+`.env.example`).
 
 ## Why this example exists
 
@@ -64,6 +66,21 @@ conforms: True · fitness: 1.00
 The last assignment is the hard one. Marco's load went from 0 to 1 after
 #4002, which is still below Priya's 2, so #4004 goes to Marco as well. The
 agent has to track the changing load to get it right.
+
+## Outputs
+
+All in `ticket_triage_out/` in the repo root (change it with `--out`):
+
+| File | What it holds |
+|---|---|
+| `support-monday.db` … `support-wednesday.db` | The three observed mornings, with the triager's assignments |
+| `support-thursday.db` | The queue the agent triaged (with `--agent`) |
+| `observed.ocel.json` | The triager's 18 calls, as an OCEL 2.0 event log |
+| `process_model.json` | The miner's output: activities, directly-follows, variants, and a BPMN with bupaR |
+| `agent_prompt.txt` | The exact system prompt the agent received |
+
+Open any `.db` with `sqlite3` or a database browser to see the assignments and
+the audit log the trigger wrote.
 
 ## Safety
 

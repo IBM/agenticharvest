@@ -94,8 +94,12 @@ class ProcessPlan(BaseModel):
         lines: list[str] = []
         if goal:
             lines += [goal, ""]
+        # "process", "" -> "this process"; "expense review" -> "this expense
+        # review process"; a name already ending in "process" is not doubled.
+        label = self.name.strip()
+        subject = label if label.lower().endswith("process") else f"{label} process".strip()
         lines.append(
-            f"Follow this {self.name} process. It was mined from {self.n_cases} "
+            f"Follow this {subject}. It was mined from {self.n_cases} "
             f"observed case(s); {self.coverage:.0%} of them followed it exactly."
         )
         lines.append("")
