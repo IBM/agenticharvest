@@ -102,23 +102,24 @@ jobs:
       - run: uv run pytest -q
 
   mining-r:
-    # Exercises the bupaR bridge against a real R install.
+    # Exercises the bupaR bridge against a real R install. R and the bupaverse
+    # come as prebuilt Ubuntu packages from the r2u image (every CRAN package
+    # as a .deb), so no third-party R action and no compiling from source.
     runs-on: ubuntu-latest
+    container: rocker/r2u:24.04
     steps:
+      - name: install R packages and git
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            r-cran-bupar r-cran-dplyr r-cran-lubridate r-cran-jsonlite git ca-certificates
       - uses: actions/checkout@v4
-      - uses: r-lib/actions/setup-r@v2
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          packages: |
-            any::bupaR
-            any::dplyr
-            any::lubridate
-            any::jsonlite
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
       - run: uv sync --extra excel --extra dev
-      - run: uv run pytest -q tests/mining
+      - name: mining tests (none may skip for a missing R)
+        run: uv run pytest -q -rs tests/mining
 
   build:
     runs-on: ubuntu-latest
