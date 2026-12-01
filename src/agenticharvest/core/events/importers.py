@@ -77,7 +77,9 @@ class ObjectRef(BaseModel):
         if self.constant:
             raw = [self.value]
         else:
-            raw = [_text(v) for v in walk(record, self.path) if v not in (None, "", False)]
+            raw = [
+                _text(v) for v in walk(record, self.path) if v is not False and v not in (None, "")
+            ]
         if self.pattern:
             regex = re.compile(self.pattern)
             matched = []

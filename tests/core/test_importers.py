@@ -97,6 +97,25 @@ def test_attributes_prefixes_and_exclude() -> None:
     assert log.objects[0].id == "row:portal:7"
 
 
+def test_import_preserves_zero_object_key() -> None:
+    records = [
+        {"at": "2026-10-05T09:00:00Z", "row": value}
+        for value in (0, False, None, "")
+    ]
+    mapping = RecordMapping(
+        time="at",
+        activity="change",
+        objects=[ObjectRef(type="row", path="row", prefix="portal:")],
+    )
+    log = OcelLog()
+
+    assert import_records(log, records, mapping) == 4
+    assert [obj.id for obj in log.objects] == ["row:portal:0"]
+    assert [[link.object_id for link in event.relationships] for event in log.events] == [
+        ["row:portal:0"], [], [], [],
+    ]
+
+
 def test_csv_and_jsonl_readers(tmp_path: Path) -> None:
     csv_file = tmp_path / "log.csv"
     csv_file.write_text("when,what,who\n2026-10-05T09:00:00Z,approve,ada\n", encoding="utf-8")
